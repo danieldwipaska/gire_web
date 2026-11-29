@@ -1,6 +1,12 @@
+import { cache } from "react";
 import connectDB from "@/lib/mongodb";
 import Project from "@/models/Project";
 import { IProject } from "@/lib/types";
+
+const withRequestCache =
+  typeof cache === "function"
+    ? cache
+    : <T extends (...args: never[]) => unknown>(fn: T): T => fn;
 
 export interface ContextScope {
   projects: IProject[];
@@ -9,12 +15,13 @@ export interface ContextScope {
   activeProjectId: string;
 }
 
-export const getContextScope = async (
-  userId: string,
-  contextParam?: string,
-  projectParam?: string,
-  workspaceId?: string,
-): Promise<ContextScope> => {
+export const getContextScope = withRequestCache(
+  async (
+    userId: string,
+    contextParam?: string,
+    projectParam?: string,
+    workspaceId?: string,
+  ): Promise<ContextScope> => {
   await connectDB();
 
   const query = workspaceId
@@ -67,4 +74,5 @@ export const getContextScope = async (
     activeContext: "all",
     activeProjectId: "",
   };
-};
+  },
+);

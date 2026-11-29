@@ -44,10 +44,12 @@ export default async function GitHubActivityPage({ searchParams }: Props) {
       .select("githubUsername lastSync")
       .lean(),
     ActivityEvent.find({ userId: session.id, ...repoFilter })
+      .select("_id githubEventId type action actor repoName targetType targetNumber title description url occurredAt")
       .sort({ occurredAt: -1 })
       .limit(1000)
       .lean(),
     PullRequest.find({ userId: session.id, ...repoFilter })
+      .select("_id title state repoName additions deletions comments url updatedAt mergedAt author")
       .sort({ updatedAt: -1 })
       .limit(500)
       .lean(),

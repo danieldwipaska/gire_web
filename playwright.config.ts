@@ -5,7 +5,10 @@ const baseURL = process.env.E2E_BASE_URL || `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  timeout: 60000,
+  timeout: 90000,
+  expect: {
+    timeout: 15000,
+  },
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,

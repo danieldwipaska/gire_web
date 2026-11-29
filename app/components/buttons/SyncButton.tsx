@@ -134,6 +134,17 @@ const SyncButton = () => {
         }
       }
 
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      setProgress(100);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
       setIsRefreshing(true);
       setStatusMessage("Refreshing dashboard data...");
       startTransition(() => {

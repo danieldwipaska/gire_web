@@ -18,5 +18,8 @@ const IssueSchema = new mongoose.Schema({
 });
 
 IssueSchema.index({ userId: 1, githubId: 1 }, { unique: true });
+IssueSchema.index({ userId: 1, state: 1, updatedAt: -1 });
+IssueSchema.index({ userId: 1, repoName: 1, updatedAt: -1 });
+IssueSchema.index({ userId: 1, updatedAt: -1 });
 
 export default mongoose.models.Issue || mongoose.model("Issue", IssueSchema);

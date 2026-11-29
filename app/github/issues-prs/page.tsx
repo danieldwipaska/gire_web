@@ -113,8 +113,6 @@ export default async function GitHubIssuesAndPRsPage({ searchParams }: Props) {
         <TaskIndex
           issues={issues}
           pullRequests={userPullRequests}
-          projects={projects}
-          integrations={integrations}
         />
       </div>
 
@@ -129,8 +127,6 @@ export default async function GitHubIssuesAndPRsPage({ searchParams }: Props) {
           <ReviewList
             reviews={reviews}
             isLoading={false}
-            projects={projects}
-            integrations={integrations}
           />
         </div>
         <div className="lg:col-span-5">

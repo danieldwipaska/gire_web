@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Building2, RefreshCw } from "lucide-react";
 
 export default function OnboardingWorkspaceClient({
@@ -9,15 +8,16 @@ export default function OnboardingWorkspaceClient({
 }: {
   userName: string;
 }) {
-  const router = useRouter();
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!name.trim()) {
+    const formData = new FormData(e.currentTarget);
+    const trimmedName = String(formData.get("name") || "").trim();
+    const trimmedDescription = String(formData.get("description") || "").trim();
+
+    if (!trimmedName) {
       setError("Workspace name is required.");
       return;
     }
@@ -28,14 +28,16 @@ export default function OnboardingWorkspaceClient({
       const res = await fetch("/api/workspaces", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), description: description.trim() }),
+        body: JSON.stringify({
+          name: trimmedName,
+          description: trimmedDescription,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to create Workspace");
       }
-      router.push("/dashboard");
-      router.refresh();
+      window.location.assign("/dashboard");
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to create Workspace",
@@ -79,9 +81,10 @@ export default function OnboardingWorkspaceClient({
             </label>
             <input
               type="text"
+              name="name"
               required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              defaultValue=""
+              onChange={() => error && setError("")}
               placeholder="e.g. Acme Engineering, Freelance Studio"
               className="px-4 py-2.5 bg-canvas/70 border border-line rounded-2xl text-sm text-ink placeholder-ink-subtle focus:outline-none focus:bg-highlight focus:border-brand-violet focus:ring-2 focus:ring-brand-violet/15 transition-all"
             />
@@ -92,9 +95,9 @@ export default function OnboardingWorkspaceClient({
               Description (Optional)
             </label>
             <textarea
+              name="description"
               rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              defaultValue=""
               placeholder="What projects or teams live in this Workspace?"
               className="px-4 py-2.5 bg-canvas/70 border border-line rounded-2xl text-sm text-ink placeholder-ink-subtle focus:outline-none focus:bg-highlight focus:border-brand-violet focus:ring-2 focus:ring-brand-violet/15 transition-all"
             />

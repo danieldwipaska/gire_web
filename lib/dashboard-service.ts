@@ -12,30 +12,51 @@ export const getDashboardData = async (
 ): Promise<IDashboardData> => {
   await connectDB();
 
-  // 1. Fetch Integrations (all GitHub accounts)
-  const integrations: IIntegration[] = await Integration.find({
-    userId,
-    provider: "github",
-  })
-    .select("-accessToken")
-    .lean();
+  const repoFilter =
+    allowedRepos !== null ? { repoName: { $in: allowedRepos } } : {};
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  const startOfMonth = getStartDate("this-month");
+  const prCutoff =
+    thirtyDaysAgo.getTime() <= startOfMonth.getTime()
+      ? thirtyDaysAgo
+      : startOfMonth;
+
+  // Fetch Integrations, Open Issues, and Recent/Open Pull Requests in parallel
+  const [integrations, rawOpenIssues, pullRequests] = (await Promise.all([
+    Integration.find({
+      userId,
+      provider: "github",
+    })
+      .select("-accessToken")
+      .lean(),
+    Issue.find({
+      userId,
+      state: "open",
+      ...repoFilter,
+    })
+      .select("_id githubId title state repoName url mentionedInDescription author assignee assignees githubCreatedAt closedAt updatedAt integrationId userId")
+      .sort({ updatedAt: -1 })
+      .limit(1000)
+      .lean(),
+    PullRequest.find({
+      userId,
+      ...repoFilter,
+      $or: [
+        { updatedAt: { $gte: prCutoff } },
+        { githubCreatedAt: { $gte: prCutoff } },
+        { state: "open" },
+      ],
+    })
+      .select("_id githubId title state repoName additions deletions changedFiles comments url mentionedInDescription reviewRequested reviewedByMe myReviewState author assignee githubCreatedAt closedAt mergedAt updatedAt integrationId userId")
+      .sort({ updatedAt: -1 })
+      .limit(1000)
+      .lean(),
+  ])) as [IIntegration[], IIssue[], IPullRequest[]];
+
   const githubUsernames = integrations
     .filter((i) => i.provider === "github")
     .map((i) => i.githubUsername)
     .filter(Boolean);
-
-  const repoFilter =
-    allowedRepos !== null ? { repoName: { $in: allowedRepos } } : {};
-
-  // 2. Fetch Open Issues
-  const rawOpenIssues: IIssue[] = await Issue.find({
-    userId,
-    state: "open",
-    ...repoFilter,
-  })
-    .sort({ updatedAt: -1 })
-    .limit(1000)
-    .lean();
 
   const issues =
     githubUsernames.length > 0
@@ -44,45 +65,19 @@ export const getDashboardData = async (
         )
       : rawOpenIssues;
 
-  // 3. Fetch Pull Requests (last 30 days OR still open for reviews)
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const pullRequests: IPullRequest[] = await PullRequest.find({
-    userId,
-    ...repoFilter,
-    $or: [
-      { updatedAt: { $gte: thirtyDaysAgo } },
-      { githubCreatedAt: { $gte: thirtyDaysAgo } },
-      { state: "open" },
-    ],
-  })
-    .sort({ updatedAt: -1 })
-    .limit(1000)
-    .lean();
-
-  // 4. User Specific PRs (Authored by any connected GitHub account)
+  // User Specific PRs (Authored by any connected GitHub account)
   const userPullRequests = pullRequests.filter((pr) =>
     isAnyUser(pr.author, githubUsernames),
   );
 
-  // 5. My PRs Created This Month
-  const startOfMonth = getStartDate("this-month");
-  let myPRsThisMonthCount = 0;
-  if (githubUsernames.length > 0) {
-    const myPRsThisYear: IPullRequest[] = await PullRequest.find({
-      userId,
-      ...repoFilter,
-      $or: [
-        { githubCreatedAt: { $gte: startOfMonth } },
-        { githubCreatedAt: { $exists: false }, updatedAt: { $gte: startOfMonth } },
-      ],
-    })
-      .select("author githubCreatedAt updatedAt")
-      .lean();
-
-    myPRsThisMonthCount = myPRsThisYear.filter((pr) =>
-      isAnyUser(pr.author, githubUsernames),
-    ).length;
-  }
+  // My PRs Created This Month (computed from already-fetched PRs using prCutoff <= startOfMonth)
+  const myPRsThisMonthCount =
+    githubUsernames.length > 0
+      ? userPullRequests.filter((pr) => {
+          const created = new Date(pr.githubCreatedAt || pr.updatedAt);
+          return created >= startOfMonth;
+        }).length
+      : 0;
 
   // 6. Today's PRs authored by user (created today)
   const startOfToday = getStartOfToday();

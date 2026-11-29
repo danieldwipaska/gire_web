@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import connectDB from "@/lib/mongodb";
@@ -19,53 +20,85 @@ export default async function ProjectsPage() {
 
   await connectDB();
 
-  const [projectsRaw, openPrRepos, openIssueRepos, prDistinct, issueDistinct, eventDistinct] =
-    await Promise.all([
-      Project.find({
-        workspaceId: ctx.activeWorkspace._id,
-      })
-        .sort({ updatedAt: -1 })
-        .lean(),
-      PullRequest.find({ userId: session.id })
-        .select("repoName state mergedAt")
-        .lean(),
-      Issue.find({ userId: session.id, state: "open" })
-        .select("repoName")
-        .lean(),
-      PullRequest.distinct("repoName", { userId: session.id }),
-      Issue.distinct("repoName", { userId: session.id }),
-      ActivityEvent.distinct("repoName", { userId: session.id }),
-    ]);
+  const userObjectId = new mongoose.Types.ObjectId(session.id);
+
+  const [projectsRaw, prAgg, issueAgg, eventDistinct] = await Promise.all([
+    Project.find({
+      workspaceId: ctx.activeWorkspace._id,
+    })
+      .sort({ updatedAt: -1 })
+      .lean(),
+    PullRequest.aggregate<{
+      _id: string;
+      openPRs: number;
+      mergedPRs: number;
+    }>([
+      { $match: { userId: userObjectId, repoName: { $ne: null } } },
+      {
+        $group: {
+          _id: "$repoName",
+          openPRs: { $sum: { $cond: [{ $eq: ["$state", "open"] }, 1, 0] } },
+          mergedPRs: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $ne: ["$state", "open"] },
+                    { $ne: ["$mergedAt", null] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]),
+    Issue.aggregate<{ _id: string; openIssues: number }>([
+      { $match: { userId: userObjectId, repoName: { $ne: null } } },
+      {
+        $group: {
+          _id: "$repoName",
+          openIssues: { $sum: { $cond: [{ $eq: ["$state", "open"] }, 1, 0] } },
+        },
+      },
+    ]),
+    ActivityEvent.distinct("repoName", { userId: session.id }),
+  ]);
 
   const availableRepos = Array.from(
     new Set(
-      [...prDistinct, ...issueDistinct, ...eventDistinct].filter(
-        (r): r is string => typeof r === "string" && r.includes("/"),
-      ),
+      [
+        ...prAgg.map((r) => r._id),
+        ...issueAgg.map((r) => r._id),
+        ...eventDistinct,
+      ].filter((r): r is string => typeof r === "string" && r.includes("/")),
     ),
   ).sort();
 
-  // Precompute stats per repo
+  // Precompute stats per repo from aggregated counts
   const repoStats = new Map<
     string,
     { openPRs: number; mergedPRs: number; openIssues: number }
   >();
-  const ensureRepo = (repo: string) => {
-    if (!repoStats.has(repo)) {
-      repoStats.set(repo, { openPRs: 0, mergedPRs: 0, openIssues: 0 });
-    }
-    return repoStats.get(repo)!;
-  };
-
-  for (const pr of openPrRepos) {
-    if (!pr.repoName) continue;
-    const s = ensureRepo(pr.repoName);
-    if (pr.state === "open") s.openPRs++;
-    else if (pr.mergedAt) s.mergedPRs++;
+  for (const pr of prAgg) {
+    if (!pr._id) continue;
+    repoStats.set(pr._id, {
+      openPRs: pr.openPRs,
+      mergedPRs: pr.mergedPRs,
+      openIssues: 0,
+    });
   }
-  for (const issue of openIssueRepos) {
-    if (!issue.repoName) continue;
-    ensureRepo(issue.repoName).openIssues++;
+  for (const issue of issueAgg) {
+    if (!issue._id) continue;
+    const prev = repoStats.get(issue._id) || {
+      openPRs: 0,
+      mergedPRs: 0,
+      openIssues: 0,
+    };
+    prev.openIssues = issue.openIssues;
+    repoStats.set(issue._id, prev);
   }
 
   const projects = (JSON.parse(JSON.stringify(projectsRaw)) as IProject[]).map(
