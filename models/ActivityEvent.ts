@@ -34,6 +34,7 @@ const ActivityEventSchema = new mongoose.Schema({
 
 ActivityEventSchema.index({ userId: 1, githubEventId: 1 }, { unique: true });
 ActivityEventSchema.index({ userId: 1, occurredAt: -1 });
+ActivityEventSchema.index({ userId: 1, repoName: 1, occurredAt: -1 });
 
 export default mongoose.models.ActivityEvent ||
   mongoose.model("ActivityEvent", ActivityEventSchema);

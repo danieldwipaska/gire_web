@@ -1,4 +1,12 @@
+"use client";
+
+import { useEffect, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+
+const emptySubscribe = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 const Modal = ({
   open,
@@ -11,9 +19,26 @@ const Modal = ({
   body: React.ReactNode;
   title: string;
 }) => {
-  return (
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    getClientSnapshot,
+    getServerSnapshot,
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+
+  if (!isClient) return null;
+
+  return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/35 backdrop-blur-sm transition-all duration-200 ${
+      className={`fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-ink/35 backdrop-blur-sm transition-all duration-200 ${
         open ? "opacity-100 visible" : "opacity-0 pointer-events-none invisible"
       }`}
       onClick={onClose}
@@ -35,7 +60,8 @@ const Modal = ({
         <h2 className="text-lg font-bold text-ink mb-4 pr-8 tracking-tight">{title}</h2>
         {body}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 

@@ -12,7 +12,6 @@ import {
   Check,
   ChevronDown,
   ChevronsUpDown,
-  Crown,
   FileText,
   FolderKanban,
   GitPullRequest,
@@ -21,11 +20,15 @@ import {
   LogOut,
   Menu,
   Plus,
-  Sparkles,
   X,
 } from "lucide-react";
 import { IWorkspace } from "@/lib/types";
 import TopProgressBar from "../TopProgressBar";
+import {
+  NavigationObserver,
+  TopProgressVisual,
+  useNavigationState,
+} from "../navigation/NavigationFeedback";
 
 export interface AppSession {
   id?: string;
@@ -74,6 +77,7 @@ export default function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(true);
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
+  const { isNavigating, progress, setNavState } = useNavigationState();
 
   const isPublicPage =
     PUBLIC_PATHS.includes(pathname) || pathname.startsWith("/onboarding");
@@ -256,7 +260,6 @@ export default function AppShell({
                 <p className="text-[10px] text-ink-muted flex items-center gap-1 font-medium">
                   {isSuperUser ? (
                     <>
-                      <Crown className="w-2.5 h-2.5 text-amber-500" />
                       Super User
                     </>
                   ) : (
@@ -446,7 +449,6 @@ export default function AppShell({
         <div className="bg-warm-mesh-card rounded-2xl p-3.5 relative overflow-hidden border border-line/70 shadow-[0_6px_18px_rgba(234,93,238,0.12)]">
           <div className="relative z-10 space-y-2.5">
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-ink/70">
-              <Sparkles className="w-3 h-3" />
               E2EE Vault &amp; Specs
             </div>
             <p className="text-xs font-bold text-ink leading-snug">
@@ -514,8 +516,9 @@ export default function AppShell({
   return (
     <div className="min-h-screen flex bg-canvas">
       <Suspense fallback={null}>
-        <TopProgressBar />
+        <NavigationObserver onStateChange={setNavState} />
       </Suspense>
+      <TopProgressVisual visible={isNavigating} progress={progress} />
 
       {/* Desktop Dual-Panel Sidebar: Left Icon Rail + Main Nav Panel */}
       <aside className="hidden md:flex md:w-[276px] md:fixed md:inset-y-0 z-30 border-r border-line bg-card">
@@ -570,7 +573,7 @@ export default function AppShell({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 md:pl-[276px] flex flex-col min-w-0">
+      <div className="flex-1 md:pl-[276px] flex flex-col min-w-0 relative">
         {/* Mobile Top Bar */}
         <div className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-card/90 backdrop-blur-md border-b border-line">
           <button
@@ -588,7 +591,26 @@ export default function AppShell({
           <div className="w-9" />
         </div>
 
-        <main className="flex-1 min-w-0">{children}</main>
+        {isNavigating && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed top-4 right-4 md:left-[calc(276px+((100vw-276px)/2))] md:right-auto md:-translate-x-1/2 z-[90] pointer-events-none flex items-center gap-2.5 px-4 py-2 rounded-full bg-highlight/95 backdrop-blur-md border border-line shadow-[0_12px_32px_rgba(28,28,31,0.12)] animate-scale-in"
+          >
+            <span className="w-3.5 h-3.5 rounded-full border-2 border-brand-violet/25 border-t-brand-violet animate-spin" />
+            <span className="text-xs font-semibold text-ink tracking-tight">
+              Loading page...
+            </span>
+          </div>
+        )}
+
+        <main
+          className={`flex-1 min-w-0 transition-opacity duration-200 ${
+            isNavigating ? "opacity-55 pointer-events-none select-none" : "opacity-100"
+          }`}
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

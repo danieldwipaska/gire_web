@@ -1,6 +1,12 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
+import { cache } from "react";
+
+const withRequestCache =
+  typeof cache === "function"
+    ? cache
+    : <T extends (...args: never[]) => unknown>(fn: T): T => fn;
 
 declare global {
   var __gireDevJwtKey: Uint8Array | undefined;
@@ -73,12 +79,12 @@ export async function verifyToken(token: string): Promise<SessionPayload | null>
   }
 }
 
-export async function getSession() {
+export const getSession = withRequestCache(async () => {
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
   if (!token) return null;
   return await verifyToken(token);
-}
+});
 
 export async function verifyAuth(req: NextRequest) {
   const token = req.cookies.get("token")?.value;

@@ -4,6 +4,7 @@ import { Calendar, CheckCircle, ChevronDown } from "lucide-react";
 import React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import FloatingDropdownMenu, { useFloatingDropdown } from "./FloatingDropdownMenu";
+import { dispatchNavigationStart } from "../navigation/NavigationFeedback";
 
 const TimeDropdown = () => {
   const { open, anchorRef, coords, computeCoords, toggle, close } =
@@ -22,6 +23,9 @@ const TimeDropdown = () => {
 
   const handleSelect = (value: string) => {
     const params = new URLSearchParams(searchParams.toString());
+    if (value !== currentRange) {
+      dispatchNavigationStart();
+    }
     params.set("range", value);
     router.push(`?${params.toString()}`);
     close();

@@ -4,6 +4,7 @@ import { Briefcase, Check, ChevronDown, FolderKanban, Laptop } from "lucide-reac
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { IProject } from "@/lib/types";
 import FloatingDropdownMenu, { useFloatingDropdown } from "./FloatingDropdownMenu";
+import { dispatchNavigationStart } from "../navigation/NavigationFeedback";
 
 export default function ContextFilterDropdown({
   projects,
@@ -41,7 +42,14 @@ export default function ContextFilterDropdown({
       params.set("context", next.context);
     }
     const qs = params.toString();
-    router.push(qs ? `${pathname}?${qs}` : pathname);
+    const nextUrl = qs ? `${pathname}?${qs}` : pathname;
+    const currentUrl = searchParams.toString()
+      ? `${pathname}?${searchParams.toString()}`
+      : pathname;
+    if (nextUrl !== currentUrl) {
+      dispatchNavigationStart();
+    }
+    router.push(nextUrl);
     close();
   };
 

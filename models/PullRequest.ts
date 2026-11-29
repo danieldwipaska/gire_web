@@ -25,5 +25,9 @@ const PRSchema = new mongoose.Schema({
 });
 
 PRSchema.index({ userId: 1, githubId: 1 }, { unique: true });
+PRSchema.index({ userId: 1, updatedAt: -1 });
+PRSchema.index({ userId: 1, state: 1, updatedAt: -1 });
+PRSchema.index({ userId: 1, repoName: 1, updatedAt: -1 });
+PRSchema.index({ userId: 1, githubCreatedAt: -1 });
 
 export default mongoose.models.PullRequest || mongoose.model('PullRequest', PRSchema);

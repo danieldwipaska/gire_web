@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import connectDB from "@/lib/mongodb";
 import { isSuperUserRole, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
 import { IWorkspace } from "@/lib/types";
@@ -8,6 +9,13 @@ import Project from "@/models/Project";
 import Task from "@/models/Task";
 import User from "@/models/User";
 import Workspace from "@/models/Workspace";
+
+const withRequestCache =
+  typeof cache === "function"
+    ? cache
+    : <T extends (...args: never[]) => unknown>(fn: T): T => fn;
+
+const backfilledLegacyUsers = new Set<string>();
 
 export interface ActiveWorkspaceContext {
   userId: string;
@@ -19,109 +27,121 @@ export interface ActiveWorkspaceContext {
   activeWorkspace: IWorkspace | null;
 }
 
-export async function getWorkspaceContext(
-  userId: string,
-  cookieWorkspaceId?: string,
-): Promise<ActiveWorkspaceContext | null> {
-  await connectDB();
+const getWorkspaceContextCached = withRequestCache(
+  async (
+    userId: string,
+    cookieWorkspaceId?: string,
+  ): Promise<ActiveWorkspaceContext | null> => {
+    await connectDB();
 
-  const user = await User.findById(userId)
-    .select("_id name email role workspaceId activeWorkspaceId")
-    .lean();
-  if (!user) return null;
+    const user = await User.findById(userId)
+      .select("_id name email role workspaceId activeWorkspaceId")
+      .lean();
+    if (!user) return null;
 
-  const isSuper = isSuperUserRole(user.role);
+    const isSuper = isSuperUserRole(user.role);
 
-  if (!isSuper) {
-    // Regular member: strictly bound to their single workspaceId
-    if (!user.workspaceId) {
+    if (!isSuper) {
+      // Regular member: strictly bound to their single workspaceId
+      if (!user.workspaceId) {
+        return {
+          userId: user._id.toString(),
+          userName: user.name,
+          userEmail: user.email,
+          role: user.role,
+          isSuperUser: false,
+          workspaces: [],
+          activeWorkspace: null,
+        };
+      }
+
+      const ws = await Workspace.findById(user.workspaceId).lean();
+      const workspaces = ws
+        ? ([JSON.parse(JSON.stringify(ws))] as IWorkspace[])
+        : [];
+
       return {
         userId: user._id.toString(),
         userName: user.name,
         userEmail: user.email,
         role: user.role,
         isSuperUser: false,
+        workspaces,
+        activeWorkspace: workspaces[0] || null,
+      };
+    }
+
+    // Super User: can own and switch between >1 Workspaces
+    const ownedWorkspacesRaw = await Workspace.find({ ownerId: user._id })
+      .sort({ createdAt: 1 })
+      .lean();
+
+    const workspaces = JSON.parse(
+      JSON.stringify(ownedWorkspacesRaw),
+    ) as IWorkspace[];
+
+    if (workspaces.length === 0) {
+      return {
+        userId: user._id.toString(),
+        userName: user.name,
+        userEmail: user.email,
+        role: user.role,
+        isSuperUser: true,
         workspaces: [],
         activeWorkspace: null,
       };
     }
 
-    const ws = await Workspace.findById(user.workspaceId).lean();
-    const workspaces = ws
-      ? ([JSON.parse(JSON.stringify(ws))] as IWorkspace[])
-      : [];
+    const preferredId = cookieWorkspaceId || user.activeWorkspaceId?.toString();
+    const activeWorkspace =
+      workspaces.find((w) => w._id === preferredId) || workspaces[0];
+
+    const uid = user._id.toString();
+    if (!backfilledLegacyUsers.has(uid)) {
+      backfilledLegacyUsers.add(uid);
+      // Backfill legacy workspace-less records at most once per server process
+      await Promise.all([
+        Project.updateMany(
+          { ownerId: user._id, workspaceId: null },
+          { workspaceId: workspaces[0]._id },
+        ),
+        Note.updateMany(
+          { userId: user._id, workspaceId: null },
+          { workspaceId: workspaces[0]._id },
+        ),
+        Task.updateMany(
+          { createdBy: user._id, workspaceId: null },
+          { workspaceId: workspaces[0]._id },
+        ),
+      ]);
+    }
 
     return {
-      userId: user._id.toString(),
-      userName: user.name,
-      userEmail: user.email,
-      role: user.role,
-      isSuperUser: false,
-      workspaces,
-      activeWorkspace: workspaces[0] || null,
-    };
-  }
-
-  // Super User: can own and switch between >1 Workspaces
-  const ownedWorkspacesRaw = await Workspace.find({ ownerId: user._id })
-    .sort({ createdAt: 1 })
-    .lean();
-
-  const workspaces = JSON.parse(
-    JSON.stringify(ownedWorkspacesRaw),
-  ) as IWorkspace[];
-
-  if (workspaces.length === 0) {
-    return {
-      userId: user._id.toString(),
+      userId: uid,
       userName: user.name,
       userEmail: user.email,
       role: user.role,
       isSuperUser: true,
-      workspaces: [],
-      activeWorkspace: null,
+      workspaces,
+      activeWorkspace,
     };
-  }
+  },
+);
 
-  let cookieWsId = cookieWorkspaceId;
-  if (!cookieWsId) {
+export async function getWorkspaceContext(
+  userId: string,
+  cookieWorkspaceId?: string,
+): Promise<ActiveWorkspaceContext | null> {
+  let resolvedCookieWsId = cookieWorkspaceId;
+  if (!resolvedCookieWsId) {
     try {
       const cookieStore = await cookies();
-      cookieWsId = cookieStore.get(WORKSPACE_COOKIE_NAME)?.value;
+      resolvedCookieWsId = cookieStore.get(WORKSPACE_COOKIE_NAME)?.value;
     } catch {
-      cookieWsId = undefined;
+      resolvedCookieWsId = undefined;
     }
   }
-
-  const preferredId = cookieWsId || user.activeWorkspaceId?.toString();
-  const activeWorkspace =
-    workspaces.find((w) => w._id === preferredId) || workspaces[0];
-
-  // Backfill any legacy workspace-less records owned by this Super User
-  await Promise.all([
-    Project.updateMany(
-      { ownerId: user._id, workspaceId: null },
-      { workspaceId: workspaces[0]._id },
-    ),
-    Note.updateMany(
-      { userId: user._id, workspaceId: null },
-      { workspaceId: workspaces[0]._id },
-    ),
-    Task.updateMany(
-      { createdBy: user._id, workspaceId: null },
-      { workspaceId: workspaces[0]._id },
-    ),
-  ]);
-
-  return {
-    userId: user._id.toString(),
-    userName: user.name,
-    userEmail: user.email,
-    role: user.role,
-    isSuperUser: true,
-    workspaces,
-    activeWorkspace,
-  };
+  return getWorkspaceContextCached(userId, resolvedCookieWsId);
 }
 
 /**

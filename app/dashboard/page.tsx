@@ -79,6 +79,7 @@ export default async function DashboardPage({ searchParams }: Props) {
       status: { $ne: "done" },
       ...(projectParam ? { projectId: projectParam } : {}),
     })
+      .select("_id title description status priority dueDate createdBy assignedTo workspaceId projectId sourceNoteId updatedAt")
       .sort({ updatedAt: -1 })
       .limit(30)
       .lean(),
@@ -102,10 +103,12 @@ export default async function DashboardPage({ searchParams }: Props) {
         ...(projectParam ? [{ projectId: projectParam }] : []),
       ],
     })
+      .select("_id userId workspaceId projectId title tags isPinned isEncrypted updatedAt")
       .sort({ isPinned: -1, updatedAt: -1 })
       .limit(5)
       .lean(),
     ActivityEvent.find({ userId: session.id, ...repoFilter })
+      .select("_id type action actor repoName targetType targetNumber title description url occurredAt")
       .sort({ occurredAt: -1 })
       .limit(6)
       .lean(),

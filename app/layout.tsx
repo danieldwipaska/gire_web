@@ -28,8 +28,9 @@ export default async function RootLayout({
     : null;
 
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body
+        suppressHydrationWarning
         className={`${plusJakartaSans.variable} font-sans antialiased bg-canvas text-ink min-h-screen selection:bg-brand-violet/15 selection:text-brand-violet`}
       >
         <DetailDrawerProvider>

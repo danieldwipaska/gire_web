@@ -61,7 +61,10 @@ const getAnalyticsData = async (
         { githubCreatedAt: { $gte: startDate } },
         { updatedAt: { $gte: startDate } },
       ],
-    }).lean(),
+    })
+      .select("state repoName author assignee assignees githubCreatedAt closedAt updatedAt")
+      .limit(2000)
+      .lean(),
     PullRequest.find({
       userId,
       ...repoFilter,
@@ -71,7 +74,10 @@ const getAnalyticsData = async (
         { updatedAt: { $gte: startDate } },
         { state: "open" },
       ],
-    }).lean(),
+    })
+      .select("state repoName author additions deletions changedFiles githubCreatedAt mergedAt updatedAt reviewRequested reviewedByMe mentionedInDescription")
+      .limit(2000)
+      .lean(),
   ]);
 
   return {
