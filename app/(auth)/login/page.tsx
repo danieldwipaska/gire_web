@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Mail, RefreshCw, Shield } from "lucide-react";
 import Field from "@/app/components/form/Field";
@@ -20,7 +19,6 @@ export default function LoginPage() {
   const [showPw, setShowPw] = useState(false);
   const [errors, setErrors] = useState<LoginErrors>({});
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
 
   const validate = () => {
     const e: LoginErrors = {};
@@ -60,8 +58,9 @@ export default function LoginPage() {
         throw new Error(data.message || "Something went wrong");
       }
 
-      router.push(data.hasWorkspace ? "/dashboard" : "/onboarding/workspace");
-      router.refresh();
+      window.location.assign(
+        data.hasWorkspace ? "/dashboard" : "/onboarding/workspace",
+      );
     } catch (err) {
       setErrors({
         form: err instanceof Error ? err.message : "Something went wrong",
