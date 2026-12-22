@@ -1,4 +1,6 @@
 import { verifyAuth, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { handleDemoNotesGet, handleDemoNotesPost } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { isE2eeEnvelope } from "@/lib/security/e2ee";
 import { sanitizeNoteHtml } from "@/lib/security/sanitize";
@@ -16,6 +18,14 @@ export async function GET(req: NextRequest) {
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      return handleDemoNotesGet(
+        session,
+        cookieWs,
+        req.nextUrl.searchParams.get("projectId"),
+      );
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json([]);
@@ -72,6 +82,11 @@ export async function POST(req: NextRequest) {
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      const body = await req.json();
+      return handleDemoNotesPost(session, cookieWs, body);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json(

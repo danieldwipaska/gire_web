@@ -1,4 +1,6 @@
 import { verifyAuth, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { handleDemoProjectsGet, handleDemoProjectsPost } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { isValidFigmaUrl } from "@/lib/utils";
 import { getWorkspaceContext } from "@/lib/workspace";
@@ -13,6 +15,10 @@ export async function GET(req: NextRequest) {
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      return handleDemoProjectsGet(session, cookieWs);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json([]);
@@ -41,6 +47,11 @@ export async function POST(req: NextRequest) {
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      const body = await req.json();
+      return handleDemoProjectsPost(session, cookieWs, body);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json(

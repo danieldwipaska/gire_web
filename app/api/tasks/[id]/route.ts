@@ -1,4 +1,6 @@
 import { verifyAuth, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { handleDemoTaskById } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { getWorkspaceContext, isUserInWorkspace } from "@/lib/workspace";
 import Task from "@/models/Task";
@@ -22,6 +24,11 @@ export async function PATCH(
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      const body = await req.json();
+      return handleDemoTaskById("PATCH", session, id, cookieWs, body);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json({ error: "Workspace required" }, { status: 400 });
@@ -113,6 +120,10 @@ export async function DELETE(
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      return handleDemoTaskById("DELETE", session, id, cookieWs);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace || !ctx.isSuperUser) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

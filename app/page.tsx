@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import LandingShowcase from "./components/home/LandingShowcase";
+import TryDemoButton from "./components/buttons/TryDemoButton";
 import { ScrollReveal } from "./components/ui/MotionPrimitives";
 
 const CORE_FEATURES = [
@@ -127,16 +128,17 @@ export default function Home() {
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3.5 mb-14 animate-fade-up-delay-2">
+            <TryDemoButton label="Try Live Demo" variant="primary" />
             <Link
               href="/register"
-              className="group bg-ink hover:bg-ink-hover text-white px-7 py-3 rounded-full text-sm sm:text-base font-semibold transition-all shadow-[0_10px_24px_rgba(28,28,31,0.18)] inline-flex items-center gap-2 hover:-translate-y-0.5 active:scale-[0.98]"
+              className="group bg-card hover:bg-highlight border border-line text-ink px-7 py-3 rounded-full text-sm sm:text-base font-semibold transition-all shadow-[0_2px_10px_rgba(28,28,31,0.05)] inline-flex items-center gap-2 hover:-translate-y-0.5"
             >
               Get Started
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
             </Link>
             <Link
               href="/dashboard"
-              className="bg-card hover:bg-highlight border border-line text-ink px-7 py-3 rounded-full text-sm sm:text-base font-semibold transition-all shadow-[0_2px_10px_rgba(28,28,31,0.05)] hover:-translate-y-0.5"
+              className="px-5 py-3 rounded-full text-sm sm:text-base font-semibold text-ink-muted hover:text-ink transition-colors"
             >
               Open Dashboard
             </Link>
@@ -224,16 +226,17 @@ export default function Home() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <TryDemoButton label="Try Live Demo" variant="primary" />
               <Link
                 href="/register"
-                className="px-6 py-3 rounded-full bg-ink hover:bg-ink-hover text-white text-sm font-semibold shadow-lg transition-all hover:-translate-y-0.5 inline-flex items-center gap-2"
+                className="px-6 py-3 rounded-full bg-highlight/90 hover:bg-highlight text-ink text-sm font-semibold border border-line transition-all inline-flex items-center gap-2"
               >
                 Create Workspace
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 href="/login"
-                className="px-6 py-3 rounded-full bg-highlight/90 hover:bg-highlight text-ink text-sm font-semibold border border-line transition-all"
+                className="px-5 py-3 rounded-full text-ink text-sm font-semibold hover:bg-highlight/60 transition-all"
               >
                 Sign In
               </Link>

@@ -1,4 +1,6 @@
 import { verifyAuth, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { handleDemoProjectById } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { isValidFigmaUrl } from "@/lib/utils";
 import { getWorkspaceContext, isUserInWorkspace } from "@/lib/workspace";
@@ -23,6 +25,10 @@ export async function GET(
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      return handleDemoProjectById("GET", session, id, cookieWs);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json({ error: "Workspace required" }, { status: 400 });
@@ -61,6 +67,11 @@ export async function PATCH(
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      const body = await req.json();
+      return handleDemoProjectById("PATCH", session, id, cookieWs, body);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json({ error: "Workspace required" }, { status: 400 });
@@ -229,6 +240,10 @@ export async function DELETE(
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      return handleDemoProjectById("DELETE", session, id, cookieWs);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json({ error: "Workspace required" }, { status: 400 });

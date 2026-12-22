@@ -7,6 +7,9 @@ async function confirmActiveUser(
   session: SessionPayload | null,
 ): Promise<SessionPayload | null> {
   if (!session) return null;
+  if (session.isDemo) {
+    return session;
+  }
   await connectDB();
 
   const user = (await User.findById(session.id)

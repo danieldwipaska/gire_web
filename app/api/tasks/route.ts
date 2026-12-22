@@ -1,4 +1,6 @@
 import { verifyAuth, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { handleDemoTasksGet, handleDemoTasksPost } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { getWorkspaceContext, isUserInWorkspace } from "@/lib/workspace";
 import Note from "@/models/Note";
@@ -16,6 +18,15 @@ export async function GET(req: NextRequest) {
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      return handleDemoTasksGet(
+        session,
+        cookieWs,
+        req.nextUrl.searchParams.get("sourceNoteId"),
+        req.nextUrl.searchParams.get("projectId"),
+      );
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json([]);
@@ -61,6 +72,11 @@ export async function POST(req: NextRequest) {
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      const body = await req.json();
+      return handleDemoTasksPost(session, cookieWs, body);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json(

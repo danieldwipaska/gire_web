@@ -1,5 +1,6 @@
 import { cache } from "react";
 import connectDB from "@/lib/mongodb";
+import { isDemoUserId, resolveActiveDemoSandbox } from "@/lib/demo/store";
 import Project from "@/models/Project";
 import { IProject } from "@/lib/types";
 
@@ -22,17 +23,27 @@ export const getContextScope = withRequestCache(
     projectParam?: string,
     workspaceId?: string,
   ): Promise<ContextScope> => {
-  await connectDB();
+  let projects: IProject[];
 
-  const query = workspaceId
-    ? { workspaceId }
-    : { $or: [{ ownerId: userId }, { "members.userId": userId }] };
+  if (isDemoUserId(userId)) {
+    const { state, activeWorkspaceId } = await resolveActiveDemoSandbox();
+    const targetWsId = workspaceId || activeWorkspaceId;
+    projects = JSON.parse(
+      JSON.stringify(state.projects.filter((p) => p.workspaceId === targetWsId)),
+    ) as IProject[];
+  } else {
+    await connectDB();
 
-  const projectsRaw = await Project.find(query)
-    .sort({ updatedAt: -1 })
-    .lean();
+    const query = workspaceId
+      ? { workspaceId }
+      : { $or: [{ ownerId: userId }, { "members.userId": userId }] };
 
-  const projects = JSON.parse(JSON.stringify(projectsRaw)) as IProject[];
+    const projectsRaw = await Project.find(query)
+      .sort({ updatedAt: -1 })
+      .lean();
+
+    projects = JSON.parse(JSON.stringify(projectsRaw)) as IProject[];
+  }
 
   const activeProjectId = projectParam || "";
   const activeContext = contextParam || "all";

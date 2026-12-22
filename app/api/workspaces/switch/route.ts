@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { verifyAuth, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { handleDemoWorkspaceSwitch } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import { getWorkspaceContext } from "@/lib/workspace";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
@@ -18,6 +20,10 @@ export async function POST(req: NextRequest) {
         { error: "workspaceId is required" },
         { status: 400 },
       );
+    }
+
+    if (isDemoSession(session)) {
+      return handleDemoWorkspaceSwitch(session, workspaceId);
     }
 
     const ctx = await getWorkspaceContext(session.id);

@@ -1,4 +1,6 @@
 import { verifyActiveAuth } from "@/lib/auth-server";
+import { createDemoSyncStream } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import { syncGitHubData } from "@/lib/github/sync";
 import connectDB from "@/lib/mongodb";
 import { decryptSecret } from "@/lib/security/crypto";
@@ -10,6 +12,10 @@ export async function POST(req: NextRequest) {
     const session = await verifyActiveAuth(req);
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (isDemoSession(session)) {
+      return createDemoSyncStream(session);
     }
 
     await connectDB();

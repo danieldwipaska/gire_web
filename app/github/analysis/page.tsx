@@ -13,6 +13,7 @@ import PullRequest from "@/models/PullRequest";
 import { formatShortMonthDay, getStartDate, toLocalDateKey } from "@/lib/dates";
 import Integration from "@/models/Integration";
 import { getSession } from "@/lib/auth";
+import { isDemoUserId, resolveActiveDemoSandbox } from "@/lib/demo/store";
 import { redirect } from "next/navigation";
 import {
   IIssue,
@@ -32,6 +33,10 @@ interface Props {
 }
 
 const getGithubIntegrations = async (userId: string) => {
+  if (isDemoUserId(userId)) {
+    const { state } = await resolveActiveDemoSandbox();
+    return JSON.parse(JSON.stringify(state.integrations)) as IIntegration[];
+  }
   await connectDB();
   const integrations: IIntegration[] = await Integration.find({
     userId,
@@ -47,8 +52,25 @@ const getAnalyticsData = async (
   range: string = "this-month",
   allowedRepos: string[] | null = null,
 ) => {
-  await connectDB();
   const startDate = getStartDate(range);
+
+  if (isDemoUserId(userId)) {
+    const { state } = await resolveActiveDemoSandbox();
+    const allowedSet = allowedRepos !== null ? new Set(allowedRepos) : null;
+    const issues = state.issues.filter(
+      (i) => !allowedSet || allowedSet.has(i.repoName),
+    );
+    const pullRequests = state.pullRequests.filter(
+      (pr) => !allowedSet || allowedSet.has(pr.repoName),
+    );
+    return {
+      startDate,
+      issues: JSON.parse(JSON.stringify(issues)) as IIssue[],
+      pullRequests: JSON.parse(JSON.stringify(pullRequests)) as IPullRequest[],
+    };
+  }
+
+  await connectDB();
   const repoFilter =
     allowedRepos !== null ? { repoName: { $in: allowedRepos } } : {};
 

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { verifyAuth, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { handleDemoWorkspacesPost } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { getWorkspaceContext } from "@/lib/workspace";
 import User from "@/models/User";
@@ -45,6 +47,9 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
+    if (isDemoSession(session)) {
+      return handleDemoWorkspacesPost(session, body);
+    }
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const description =
       typeof body?.description === "string" ? body.description.trim() : "";

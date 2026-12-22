@@ -1,4 +1,5 @@
 import { verifyActiveAuth } from "@/lib/auth-server";
+import { isDemoSession, resolveActiveDemoSandbox } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { validateSafeHttpsUrl } from "@/lib/security/network";
@@ -23,6 +24,14 @@ export async function GET(req: NextRequest) {
   const session = await verifyActiveAuth(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (isDemoSession(session)) {
+    const { state } = await resolveActiveDemoSandbox(session);
+    const active = state.storageIntegrations.find((i) => i.isActive);
+    return NextResponse.json({
+      integrations: state.storageIntegrations,
+      activeProvider: active ? active.provider : "local",
+    });
   }
 
   await connectDB();
@@ -52,6 +61,12 @@ export async function POST(req: NextRequest) {
   const session = await verifyActiveAuth(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (isDemoSession(session)) {
+    return NextResponse.json(
+      { error: "Configuring external cloud credentials is disabled in Interactive Demo Mode." },
+      { status: 403 },
+    );
   }
 
   const rate = checkRateLimit({
@@ -304,6 +319,12 @@ export async function PATCH(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (isDemoSession(session)) {
+    return NextResponse.json(
+      { error: "Switching cloud storage providers is disabled in Interactive Demo Mode." },
+      { status: 403 },
+    );
+  }
 
   await connectDB();
 
@@ -368,6 +389,12 @@ export async function DELETE(req: NextRequest) {
   const session = await verifyActiveAuth(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (isDemoSession(session)) {
+    return NextResponse.json(
+      { error: "Deleting storage integrations is disabled in Interactive Demo Mode." },
+      { status: 403 },
+    );
   }
 
   await connectDB();

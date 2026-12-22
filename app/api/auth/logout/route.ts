@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { verifyAuth, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { deleteDemoSandbox, isDemoSession } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import User from "@/models/User";
 
 export async function POST(req: NextRequest) {
   try {
     const session = await verifyAuth(req);
-    if (session?.id) {
+    if (isDemoSession(session)) {
+      if (session?.demoId) deleteDemoSandbox(session.demoId);
+    } else if (session?.id) {
       await connectDB();
       await User.findByIdAndUpdate(session.id, { $inc: { tokenVersion: 1 } });
     }

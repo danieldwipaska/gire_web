@@ -2,7 +2,17 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import connectDB from "@/lib/mongodb";
-import { isSuperUserRole, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { getSession, isSuperUserRole, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import {
+  DEMO_USER_EMAIL,
+  DEMO_USER_ID,
+  DEMO_USER_NAME,
+} from "@/lib/demo/data";
+import {
+  isDemoSession,
+  isDemoUserId,
+  resolveActiveDemoSandbox,
+} from "@/lib/demo/store";
 import { IWorkspace } from "@/lib/types";
 import Note from "@/models/Note";
 import Project from "@/models/Project";
@@ -32,6 +42,30 @@ const getWorkspaceContextCached = withRequestCache(
     userId: string,
     cookieWorkspaceId?: string,
   ): Promise<ActiveWorkspaceContext | null> => {
+    if (isDemoUserId(userId)) {
+      const { state, activeWorkspaceId } = await resolveActiveDemoSandbox(
+        undefined,
+        cookieWorkspaceId,
+      );
+      const workspaces = JSON.parse(
+        JSON.stringify(state.workspaces),
+      ) as IWorkspace[];
+      const activeWorkspace =
+        workspaces.find((w) => w._id === activeWorkspaceId) ||
+        workspaces[0] ||
+        null;
+
+      return {
+        userId: DEMO_USER_ID,
+        userName: DEMO_USER_NAME,
+        userEmail: DEMO_USER_EMAIL,
+        role: "super_user",
+        isSuperUser: true,
+        workspaces,
+        activeWorkspace,
+      };
+    }
+
     await connectDB();
 
     const user = await User.findById(userId)
@@ -172,6 +206,17 @@ export async function isUserInWorkspace(
   targetUserId: string,
   workspaceId: string,
 ): Promise<boolean> {
+  try {
+    const session = await getSession();
+    if (isDemoSession(session)) {
+      const { state } = await resolveActiveDemoSandbox(session);
+      const members = state.membersByWorkspace[workspaceId] || [];
+      return members.some((m) => m._id === targetUserId);
+    }
+  } catch {
+    // Fall through to DB check
+  }
+
   await connectDB();
   const ws = await Workspace.findById(workspaceId).select("ownerId").lean();
   if (!ws) return false;
@@ -188,6 +233,24 @@ export async function isUserInWorkspace(
  * Returns all users belonging to workspaceId (its Super User owner + its members).
  */
 export async function getWorkspaceUsers(workspaceId: string) {
+  try {
+    const session = await getSession();
+    if (isDemoSession(session)) {
+      const { state } = await resolveActiveDemoSandbox(session);
+      const members = state.membersByWorkspace[workspaceId] || [];
+      return JSON.parse(JSON.stringify(members)) as {
+        _id: string;
+        name: string;
+        email: string;
+        role: string;
+        workspaceId?: string | null;
+        createdAt?: string;
+      }[];
+    }
+  } catch {
+    // Fall through to DB query
+  }
+
   await connectDB();
   const ws = await Workspace.findById(workspaceId).select("ownerId").lean();
   if (!ws) return [];
