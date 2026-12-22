@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcrypt";
 import mongoose from "mongoose";
 import { verifyAuth, WORKSPACE_COOKIE_NAME } from "@/lib/auth";
+import { handleDemoMembersDelete, handleDemoMembersPost } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { getWorkspaceContext, getWorkspaceUsers } from "@/lib/workspace";
 import Note from "@/models/Note";
@@ -39,6 +41,11 @@ export async function POST(req: NextRequest) {
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      const body = await req.json();
+      return handleDemoMembersPost(session, cookieWs, body);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json(
@@ -131,6 +138,11 @@ export async function DELETE(req: NextRequest) {
     }
 
     const cookieWs = req.cookies.get(WORKSPACE_COOKIE_NAME)?.value;
+    if (isDemoSession(session)) {
+      const body = await req.json();
+      return handleDemoMembersPost(session, cookieWs, body);
+    }
+
     const ctx = await getWorkspaceContext(session.id, cookieWs);
     if (!ctx || !ctx.activeWorkspace) {
       return NextResponse.json(
@@ -152,6 +164,10 @@ export async function DELETE(req: NextRequest) {
       !mongoose.Types.ObjectId.isValid(memberId)
     ) {
       return NextResponse.json({ error: "Invalid memberId" }, { status: 400 });
+    }
+
+    if (isDemoSession(session)) {
+      return handleDemoMembersDelete(session, cookieWs, memberId);
     }
 
     if (memberId === session.id) {

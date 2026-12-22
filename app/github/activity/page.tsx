@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { isDemoSession, resolveActiveDemoSandbox } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import ActivityEvent from "@/models/ActivityEvent";
 import Integration from "@/models/Integration";
@@ -27,14 +28,40 @@ export default async function GitHubActivityPage({ searchParams }: Props) {
   const projectParam =
     typeof params.project === "string" ? params.project : undefined;
 
-  await connectDB();
-
   const { projects, allowedRepos } = await getContextScope(
     session.id,
     contextParam,
     projectParam,
     ctx.activeWorkspace._id,
   );
+
+  if (isDemoSession(session)) {
+    const { state } = await resolveActiveDemoSandbox(
+      session,
+      ctx.activeWorkspace._id,
+    );
+    const allowedSet = allowedRepos !== null ? new Set(allowedRepos) : null;
+    const events = state.activityEvents.filter(
+      (ev) => !allowedSet || allowedSet.has(ev.repoName),
+    );
+    const pullRequests = state.pullRequests.filter(
+      (pr) => !allowedSet || allowedSet.has(pr.repoName),
+    );
+    const githubUsernames = state.integrations
+      .map((i) => i.githubUsername)
+      .filter(Boolean);
+
+    return (
+      <ActivityClient
+        events={JSON.parse(JSON.stringify(events)) as IActivityEvent[]}
+        pullRequests={JSON.parse(JSON.stringify(pullRequests)) as IPullRequest[]}
+        githubUsernames={githubUsernames}
+        projects={projects}
+      />
+    );
+  }
+
+  await connectDB();
 
   const repoFilter =
     allowedRepos !== null ? { repoName: { $in: allowedRepos } } : {};

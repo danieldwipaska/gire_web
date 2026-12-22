@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { getDashboardData } from "@/lib/dashboard-service";
+import { isDemoSession, resolveActiveDemoSandbox } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { getContextScope } from "@/lib/project-filter";
 import { requirePageWorkspaceContext } from "@/lib/workspace";
@@ -65,54 +66,156 @@ export default async function DashboardPage({ searchParams }: Props) {
     workspaceId,
   );
 
-  await connectDB();
-
   const accessibleProjectIds = projects.map((p) => p._id);
   const repoFilter =
     allowedRepos !== null ? { repoName: { $in: allowedRepos } } : {};
+  const projectMap = new Map(projects.map((p) => [p._id, p]));
 
-  const [dashboardData, rawTasks, rawNotes, rawEvents] = await Promise.all([
-    getDashboardData(session.id, allowedRepos),
-    Task.find({
-      workspaceId,
-      assignedTo: session.id,
-      status: { $ne: "done" },
-      ...(projectParam ? { projectId: projectParam } : {}),
-    })
-      .select("_id title description status priority dueDate createdBy assignedTo workspaceId projectId sourceNoteId updatedAt")
-      .sort({ updatedAt: -1 })
-      .limit(30)
-      .lean(),
-    Note.find({
-      workspaceId,
-      $and: [
-        {
-          $or: [
-            { userId: session.id },
-            { isEncrypted: { $ne: true }, sharedWith: session.id },
-            ...(accessibleProjectIds.length > 0
-              ? [
-                  {
-                    isEncrypted: { $ne: true },
-                    projectId: { $in: accessibleProjectIds },
-                  },
-                ]
-              : []),
-          ],
-        },
-        ...(projectParam ? [{ projectId: projectParam }] : []),
-      ],
-    })
-      .select("_id userId workspaceId projectId title tags isPinned isEncrypted updatedAt")
-      .sort({ isPinned: -1, updatedAt: -1 })
-      .limit(5)
-      .lean(),
-    ActivityEvent.find({ userId: session.id, ...repoFilter })
-      .select("_id type action actor repoName targetType targetNumber title description url occurredAt")
-      .sort({ occurredAt: -1 })
-      .limit(6)
-      .lean(),
-  ]);
+  let dashboardData;
+  let delegatedTasks: ITask[];
+  let recentNotes: INote[];
+  let recentEvents: IActivityEvent[];
+
+  if (isDemoSession(session)) {
+    const [{ state }, fetchedDashboard] = await Promise.all([
+      resolveActiveDemoSandbox(session, workspaceId),
+      getDashboardData(session.id, allowedRepos),
+    ]);
+    dashboardData = fetchedDashboard;
+
+    const allowedSet = allowedRepos !== null ? new Set(allowedRepos) : null;
+
+    delegatedTasks = JSON.parse(
+      JSON.stringify(
+        state.tasks
+          .filter(
+            (t) =>
+              t.workspaceId === workspaceId &&
+              t.assignedTo === session.id &&
+              t.status !== "done" &&
+              (!projectParam || t.projectId === projectParam),
+          )
+          .slice(0, 30),
+      ),
+    ).map((t: ITask) => ({
+      ...t,
+      projectName: t.projectId ? projectMap.get(t.projectId)?.name || null : null,
+    }));
+
+    recentNotes = JSON.parse(
+      JSON.stringify(
+        state.notes
+          .filter(
+            (n) =>
+              n.workspaceId === workspaceId &&
+              (!projectParam || n.projectId === projectParam),
+          )
+          .sort((a, b) => Number(b.isPinned) - Number(a.isPinned))
+          .slice(0, 5),
+      ),
+    ).map((n: INote) => ({
+      ...n,
+      projectName: n.projectId ? projectMap.get(n.projectId)?.name || null : null,
+    }));
+
+    recentEvents = JSON.parse(
+      JSON.stringify(
+        state.activityEvents
+          .filter((ev) => !allowedSet || allowedSet.has(ev.repoName))
+          .slice(0, 6),
+      ),
+    ) as IActivityEvent[];
+  } else {
+    await connectDB();
+    const [fetchedDashboard, rawTasks, rawNotes, rawEvents] = await Promise.all([
+      getDashboardData(session.id, allowedRepos),
+      Task.find({
+        workspaceId,
+        assignedTo: session.id,
+        status: { $ne: "done" },
+        ...(projectParam ? { projectId: projectParam } : {}),
+      })
+        .select("_id title description status priority dueDate createdBy assignedTo workspaceId projectId sourceNoteId updatedAt")
+        .sort({ updatedAt: -1 })
+        .limit(30)
+        .lean(),
+      Note.find({
+        workspaceId,
+        $and: [
+          {
+            $or: [
+              { userId: session.id },
+              { isEncrypted: { $ne: true }, sharedWith: session.id },
+              ...(accessibleProjectIds.length > 0
+                ? [
+                    {
+                      isEncrypted: { $ne: true },
+                      projectId: { $in: accessibleProjectIds },
+                    },
+                  ]
+                : []),
+            ],
+          },
+          ...(projectParam ? [{ projectId: projectParam }] : []),
+        ],
+      })
+        .select("_id userId workspaceId projectId title tags isPinned isEncrypted updatedAt")
+        .sort({ isPinned: -1, updatedAt: -1 })
+        .limit(5)
+        .lean(),
+      ActivityEvent.find({ userId: session.id, ...repoFilter })
+        .select("_id type action actor repoName targetType targetNumber title description url occurredAt")
+        .sort({ occurredAt: -1 })
+        .limit(6)
+        .lean(),
+    ]);
+    dashboardData = fetchedDashboard;
+
+    const creatorIds = Array.from(
+      new Set(rawTasks.map((t) => t.createdBy.toString())),
+    );
+    const noteIds = Array.from(
+      new Set(
+        rawTasks
+          .map((t) => t.sourceNoteId?.toString())
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+
+    const [creators, sourceNotes] = await Promise.all([
+      creatorIds.length > 0
+        ? User.find({ _id: { $in: creatorIds } }).select("_id name").lean()
+        : Promise.resolve([]),
+      noteIds.length > 0
+        ? Note.find({ _id: { $in: noteIds } }).select("_id title").lean()
+        : Promise.resolve([]),
+    ]);
+
+    const creatorMap = new Map(creators.map((u) => [u._id.toString(), u.name]));
+    const noteTitleMap = new Map(
+      sourceNotes.map((n) => [n._id.toString(), n.title]),
+    );
+
+    delegatedTasks = JSON.parse(JSON.stringify(rawTasks)).map(
+      (t: ITask) => ({
+        ...t,
+        createdByName: creatorMap.get(t.createdBy) || "Teammate",
+        projectName: t.projectId ? projectMap.get(t.projectId)?.name || null : null,
+        sourceNoteTitle: t.sourceNoteId
+          ? noteTitleMap.get(t.sourceNoteId) || null
+          : null,
+      }),
+    );
+
+    recentNotes = JSON.parse(JSON.stringify(rawNotes)).map(
+      (n: INote) => ({
+        ...n,
+        projectName: n.projectId ? projectMap.get(n.projectId)?.name || null : null,
+      }),
+    );
+
+    recentEvents = JSON.parse(JSON.stringify(rawEvents)) as IActivityEvent[];
+  }
 
   const {
     integrations,
@@ -122,52 +225,6 @@ export default async function DashboardPage({ searchParams }: Props) {
     todayStats,
     reviews,
   } = dashboardData;
-
-  const creatorIds = Array.from(
-    new Set(rawTasks.map((t) => t.createdBy.toString())),
-  );
-  const noteIds = Array.from(
-    new Set(
-      rawTasks
-        .map((t) => t.sourceNoteId?.toString())
-        .filter((id): id is string => Boolean(id)),
-    ),
-  );
-
-  const [creators, sourceNotes] = await Promise.all([
-    creatorIds.length > 0
-      ? User.find({ _id: { $in: creatorIds } }).select("_id name").lean()
-      : Promise.resolve([]),
-    noteIds.length > 0
-      ? Note.find({ _id: { $in: noteIds } }).select("_id title").lean()
-      : Promise.resolve([]),
-  ]);
-
-  const creatorMap = new Map(creators.map((u) => [u._id.toString(), u.name]));
-  const projectMap = new Map(projects.map((p) => [p._id, p]));
-  const noteTitleMap = new Map(
-    sourceNotes.map((n) => [n._id.toString(), n.title]),
-  );
-
-  const delegatedTasks: ITask[] = JSON.parse(JSON.stringify(rawTasks)).map(
-    (t: ITask) => ({
-      ...t,
-      createdByName: creatorMap.get(t.createdBy) || "Teammate",
-      projectName: t.projectId ? projectMap.get(t.projectId)?.name || null : null,
-      sourceNoteTitle: t.sourceNoteId
-        ? noteTitleMap.get(t.sourceNoteId) || null
-        : null,
-    }),
-  );
-
-  const recentNotes: INote[] = JSON.parse(JSON.stringify(rawNotes)).map(
-    (n: INote) => ({
-      ...n,
-      projectName: n.projectId ? projectMap.get(n.projectId)?.name || null : null,
-    }),
-  );
-
-  const recentEvents = JSON.parse(JSON.stringify(rawEvents)) as IActivityEvent[];
 
   const myOpenPRs = userPullRequests.filter((pr) => pr.state === "open");
 

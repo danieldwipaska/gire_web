@@ -1,4 +1,6 @@
 import { verifyActiveAuth } from "@/lib/auth-server";
+import { handleDemoGitHubDetail } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import { runWithRepoOctokit } from "@/lib/github/client";
 import connectDB from "@/lib/mongodb";
 import { IGitHubCheckRun, IGitHubComment, IGitHubDetail } from "@/lib/types";
@@ -31,6 +33,10 @@ export async function GET(req: NextRequest) {
       itemNumber <= 0
     ) {
       return NextResponse.json({ error: "Invalid query parameters" }, { status: 400 });
+    }
+
+    if (isDemoSession(session)) {
+      return handleDemoGitHubDetail(session, kind, repo, itemNumber);
     }
 
     await connectDB();

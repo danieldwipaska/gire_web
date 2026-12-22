@@ -1,4 +1,5 @@
 import connectDB from "@/lib/mongodb";
+import { isDemoUserId, resolveActiveDemoSandbox } from "@/lib/demo/store";
 import Issue from "@/models/Issue";
 import PullRequest from "@/models/PullRequest";
 import Integration from "@/models/Integration";
@@ -10,48 +11,68 @@ export const getDashboardData = async (
   userId: string,
   allowedRepos: string[] | null = null,
 ): Promise<IDashboardData> => {
-  await connectDB();
+  let integrations: IIntegration[];
+  let rawOpenIssues: IIssue[];
+  let pullRequests: IPullRequest[];
 
-  const repoFilter =
-    allowedRepos !== null ? { repoName: { $in: allowedRepos } } : {};
-  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  if (isDemoUserId(userId)) {
+    const { state } = await resolveActiveDemoSandbox();
+    const allowedSet =
+      allowedRepos !== null ? new Set(allowedRepos) : null;
+
+    integrations = state.integrations;
+    rawOpenIssues = state.issues.filter(
+      (i) => i.state === "open" && (!allowedSet || allowedSet.has(i.repoName)),
+    );
+    pullRequests = state.pullRequests.filter(
+      (pr) => !allowedSet || allowedSet.has(pr.repoName),
+    );
+  } else {
+    await connectDB();
+
+    const repoFilter =
+      allowedRepos !== null ? { repoName: { $in: allowedRepos } } : {};
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const startOfMonth = getStartDate("this-month");
+    const prCutoff =
+      thirtyDaysAgo.getTime() <= startOfMonth.getTime()
+        ? thirtyDaysAgo
+        : startOfMonth;
+
+    // Fetch Integrations, Open Issues, and Recent/Open Pull Requests in parallel
+    [integrations, rawOpenIssues, pullRequests] = (await Promise.all([
+      Integration.find({
+        userId,
+        provider: "github",
+      })
+        .select("-accessToken")
+        .lean(),
+      Issue.find({
+        userId,
+        state: "open",
+        ...repoFilter,
+      })
+        .select("_id githubId title state repoName url mentionedInDescription author assignee assignees githubCreatedAt closedAt updatedAt integrationId userId")
+        .sort({ updatedAt: -1 })
+        .limit(1000)
+        .lean(),
+      PullRequest.find({
+        userId,
+        ...repoFilter,
+        $or: [
+          { updatedAt: { $gte: prCutoff } },
+          { githubCreatedAt: { $gte: prCutoff } },
+          { state: "open" },
+        ],
+      })
+        .select("_id githubId title state repoName additions deletions changedFiles comments url mentionedInDescription reviewRequested reviewedByMe myReviewState author assignee githubCreatedAt closedAt mergedAt updatedAt integrationId userId")
+        .sort({ updatedAt: -1 })
+        .limit(1000)
+        .lean(),
+    ])) as [IIntegration[], IIssue[], IPullRequest[]];
+  }
+
   const startOfMonth = getStartDate("this-month");
-  const prCutoff =
-    thirtyDaysAgo.getTime() <= startOfMonth.getTime()
-      ? thirtyDaysAgo
-      : startOfMonth;
-
-  // Fetch Integrations, Open Issues, and Recent/Open Pull Requests in parallel
-  const [integrations, rawOpenIssues, pullRequests] = (await Promise.all([
-    Integration.find({
-      userId,
-      provider: "github",
-    })
-      .select("-accessToken")
-      .lean(),
-    Issue.find({
-      userId,
-      state: "open",
-      ...repoFilter,
-    })
-      .select("_id githubId title state repoName url mentionedInDescription author assignee assignees githubCreatedAt closedAt updatedAt integrationId userId")
-      .sort({ updatedAt: -1 })
-      .limit(1000)
-      .lean(),
-    PullRequest.find({
-      userId,
-      ...repoFilter,
-      $or: [
-        { updatedAt: { $gte: prCutoff } },
-        { githubCreatedAt: { $gte: prCutoff } },
-        { state: "open" },
-      ],
-    })
-      .select("_id githubId title state repoName additions deletions changedFiles comments url mentionedInDescription reviewRequested reviewedByMe myReviewState author assignee githubCreatedAt closedAt mergedAt updatedAt integrationId userId")
-      .sort({ updatedAt: -1 })
-      .limit(1000)
-      .lean(),
-  ])) as [IIntegration[], IIssue[], IPullRequest[]];
 
   const githubUsernames = integrations
     .filter((i) => i.provider === "github")

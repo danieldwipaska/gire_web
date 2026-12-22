@@ -1,4 +1,6 @@
 import { verifyActiveAuth } from "@/lib/auth-server";
+import { handleDemoGitHubAction } from "@/lib/demo/handlers";
+import { isDemoSession } from "@/lib/demo/store";
 import { runWithRepoOctokit } from "@/lib/github/client";
 import connectDB from "@/lib/mongodb";
 import ActivityEvent from "@/models/ActivityEvent";
@@ -38,6 +40,10 @@ export async function POST(req: NextRequest) {
       number <= 0
     ) {
       return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    }
+
+    if (isDemoSession(session)) {
+      return handleDemoGitHubAction(session, payload);
     }
 
     await connectDB();

@@ -1,4 +1,5 @@
 import connectDB from "@/lib/mongodb";
+import { isDemoSession, resolveActiveDemoSandbox } from "@/lib/demo/store";
 import Integration from "@/models/Integration";
 import Issue from "@/models/Issue";
 import { NextRequest, NextResponse } from "next/server";
@@ -11,6 +12,14 @@ export async function GET(req: NextRequest) {
     const session = await verifyActiveAuth(req);
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (isDemoSession(session)) {
+      const { state } = await resolveActiveDemoSandbox(session);
+      const usernames = state.integrations.map((i) => i.githubUsername).filter(Boolean);
+      const openIssues = state.issues.filter(
+        (i) => i.state === "open" && isIssueAssignedTo(i, usernames),
+      );
+      return NextResponse.json(openIssues, { status: 200 });
     }
 
     await connectDB();

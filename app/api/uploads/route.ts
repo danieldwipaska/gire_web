@@ -1,4 +1,5 @@
 import { verifyActiveAuth } from "@/lib/auth-server";
+import { isDemoSession } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { detectImageMagicBytes } from "@/lib/security/upload-validation";
@@ -14,6 +15,12 @@ export async function POST(req: NextRequest) {
     const session = await verifyActiveAuth(req);
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (isDemoSession(session)) {
+      return NextResponse.json(
+        { error: "Image upload persistence is disabled in Interactive Demo Mode." },
+        { status: 403 },
+      );
     }
 
     const rate = checkRateLimit({

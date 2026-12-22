@@ -2,6 +2,7 @@ import connectDB from "@/lib/mongodb";
 import Integration from "@/models/Integration";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyActiveAuth } from "@/lib/auth-server";
+import { isDemoSession, resolveActiveDemoSandbox } from "@/lib/demo/store";
 import { encryptSecret } from "@/lib/security/crypto";
 import mongoose from "mongoose";
 import { Octokit } from "octokit";
@@ -19,6 +20,12 @@ export async function POST(req: NextRequest) {
   const session = await verifyActiveAuth(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (isDemoSession(session)) {
+    return NextResponse.json(
+      { error: "Connecting personal GitHub PATs is disabled in Interactive Demo Mode." },
+      { status: 403 },
+    );
   }
 
   await connectDB();
@@ -104,6 +111,10 @@ export async function GET(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (isDemoSession(session)) {
+    const { state } = await resolveActiveDemoSandbox(session);
+    return NextResponse.json(state.integrations, { status: 200 });
+  }
 
   await connectDB();
 
@@ -129,6 +140,12 @@ export async function PATCH(req: NextRequest) {
   const session = await verifyActiveAuth(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (isDemoSession(session)) {
+    return NextResponse.json(
+      { error: "Editing GitHub PATs is disabled in Interactive Demo Mode." },
+      { status: 403 },
+    );
   }
 
   await connectDB();
@@ -195,6 +212,12 @@ export async function DELETE(req: NextRequest) {
   const session = await verifyActiveAuth(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (isDemoSession(session)) {
+    return NextResponse.json(
+      { error: "Removing demo GitHub integrations is disabled in Interactive Demo Mode." },
+      { status: 403 },
+    );
   }
 
   await connectDB();

@@ -12,18 +12,22 @@ import {
   Check,
   ChevronDown,
   ChevronsUpDown,
+  Copy,
   FileText,
   FolderKanban,
   GitPullRequest,
   Github,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
   Plus,
+  RotateCcw,
   X,
 } from "lucide-react";
 import { IWorkspace } from "@/lib/types";
 import TopProgressBar from "../TopProgressBar";
+import TryDemoButton from "../buttons/TryDemoButton";
 import {
   NavigationObserver,
   TopProgressVisual,
@@ -35,6 +39,8 @@ export interface AppSession {
   name?: string;
   email?: string;
   role?: string;
+  isDemo?: boolean;
+  demoId?: string;
 }
 
 const PUBLIC_PATHS = ["/", "/login", "/register"];
@@ -77,6 +83,8 @@ export default function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [githubOpen, setGithubOpen] = useState(true);
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
+  const [demoResetting, setDemoResetting] = useState(false);
+  const [copiedPassphrase, setCopiedPassphrase] = useState(false);
   const { isNavigating, progress, setNavState } = useNavigationState();
 
   const isPublicPage =
@@ -125,10 +133,11 @@ export default function AppShell({
                     href="/dashboard"
                     className="bg-ink hover:bg-ink-hover text-white px-5 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all shadow-[0_4px_14px_rgba(28,28,31,0.16)] hover:-translate-y-0.5"
                   >
-                    Go to Dashboard
+                    {session.isDemo ? "Resume Demo" : "Go to Dashboard"}
                   </Link>
                 ) : (
                   <>
+                    <TryDemoButton label="Live Demo" variant="compact" />
                     <Link
                       href="/register"
                       className="hidden sm:inline-flex px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-ink hover:bg-highlight transition-colors"
@@ -159,7 +168,33 @@ export default function AppShell({
 
   const handleSignOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    window.location.href = "/login";
+    window.location.href = session.isDemo ? "/" : "/login";
+  };
+
+  const handleResetDemo = async () => {
+    if (demoResetting) return;
+    setDemoResetting(true);
+    try {
+      await fetch("/api/demo/reset", { method: "POST" });
+      window.location.reload();
+    } finally {
+      setDemoResetting(false);
+    }
+  };
+
+  const handleExitDemoToRegister = async () => {
+    await fetch("/api/demo/exit", { method: "POST" });
+    window.location.assign("/register");
+  };
+
+  const handleCopyDemoPassphrase = async () => {
+    try {
+      await navigator.clipboard.writeText("gire-demo-vault");
+      setCopiedPassphrase(true);
+      setTimeout(() => setCopiedPassphrase(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors
+    }
   };
 
   const handleSwitchWorkspace = async (workspaceId: string) => {
@@ -601,6 +636,57 @@ export default function AppShell({
             <span className="text-xs font-semibold text-ink tracking-tight">
               Loading page...
             </span>
+          </div>
+        )}
+
+        {session.isDemo && (
+          <div className="bg-iridescent-card border-b border-line px-4 sm:px-6 py-2.5">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ink text-white font-bold text-[11px]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-brand-mint animate-pulse" />
+                  Interactive Demo Sandbox
+                </span>
+                <span className="text-ink/80 font-medium">
+                  Explore freely—edits stay in your temporary session.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyDemoPassphrase}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-highlight/90 hover:bg-highlight border border-line text-[11px] font-semibold text-ink cursor-pointer transition-colors"
+                  title="Copy E2EE Vault Demo Passphrase"
+                >
+                  <KeyRound className="w-3 h-3 text-brand-violet" />
+                  <span>Vault key:</span>
+                  <code className="font-mono text-brand-violet">gire-demo-vault</code>
+                  {copiedPassphrase ? (
+                    <Check className="w-3 h-3 text-brand-mint-ink" />
+                  ) : (
+                    <Copy className="w-3 h-3 text-ink-subtle" />
+                  )}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleResetDemo}
+                  disabled={demoResetting}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-highlight/90 hover:bg-highlight border border-line text-[11px] font-semibold text-ink cursor-pointer disabled:opacity-60"
+                >
+                  <RotateCcw className={`w-3 h-3 ${demoResetting ? "animate-spin" : ""}`} />
+                  <span>{demoResetting ? "Resetting..." : "Reset Demo"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExitDemoToRegister}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-ink hover:bg-ink-hover text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  <span>Create Account</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

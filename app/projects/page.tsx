@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
+import { isDemoSession, resolveActiveDemoSandbox } from "@/lib/demo/store";
 import connectDB from "@/lib/mongodb";
 import { requirePageWorkspaceContext } from "@/lib/workspace";
 import ActivityEvent from "@/models/ActivityEvent";
@@ -17,6 +18,78 @@ export default async function ProjectsPage() {
   }
 
   const ctx = await requirePageWorkspaceContext(session.id);
+
+  if (isDemoSession(session)) {
+    const { state } = await resolveActiveDemoSandbox(
+      session,
+      ctx.activeWorkspace._id,
+    );
+    const workspaceProjects = state.projects.filter(
+      (p) => p.workspaceId === ctx.activeWorkspace._id,
+    );
+
+    const availableRepos = Array.from(
+      new Set(
+        [
+          ...state.pullRequests.map((r) => r.repoName),
+          ...state.issues.map((r) => r.repoName),
+          ...state.activityEvents.map((r) => r.repoName),
+        ].filter((r): r is string => typeof r === "string" && r.includes("/")),
+      ),
+    ).sort();
+
+    const repoStats = new Map<
+      string,
+      { openPRs: number; mergedPRs: number; openIssues: number }
+    >();
+    for (const pr of state.pullRequests) {
+      const prev = repoStats.get(pr.repoName) || {
+        openPRs: 0,
+        mergedPRs: 0,
+        openIssues: 0,
+      };
+      if (pr.state === "open") prev.openPRs += 1;
+      else if (pr.mergedAt) prev.mergedPRs += 1;
+      repoStats.set(pr.repoName, prev);
+    }
+    for (const issue of state.issues) {
+      if (issue.state !== "open") continue;
+      const prev = repoStats.get(issue.repoName) || {
+        openPRs: 0,
+        mergedPRs: 0,
+        openIssues: 0,
+      };
+      prev.openIssues += 1;
+      repoStats.set(issue.repoName, prev);
+    }
+
+    const projects = (
+      JSON.parse(JSON.stringify(workspaceProjects)) as IProject[]
+    ).map((p) => {
+      let openPRs = 0;
+      let mergedPRs = 0;
+      let openIssues = 0;
+      for (const r of p.repos || []) {
+        const s = repoStats.get(r);
+        if (s) {
+          openPRs += s.openPRs;
+          mergedPRs += s.mergedPRs;
+          openIssues += s.openIssues;
+        }
+      }
+      return {
+        ...p,
+        stats: { openPRs, mergedPRs, openIssues },
+      };
+    });
+
+    return (
+      <ProjectsClient
+        projects={projects}
+        availableRepos={availableRepos}
+      />
+    );
+  }
 
   await connectDB();
 

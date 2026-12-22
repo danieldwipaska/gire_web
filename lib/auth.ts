@@ -52,6 +52,8 @@ export interface SessionPayload {
   name: string;
   role: string;
   tv?: number;
+  isDemo?: boolean;
+  demoId?: string;
   [key: string]: unknown;
 }
 

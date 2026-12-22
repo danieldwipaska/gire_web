@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Mail, RefreshCw, Shield } from "lucide-react";
 import Field from "@/app/components/form/Field";
+import TryDemoButton from "@/app/components/buttons/TryDemoButton";
 
 interface LoginErrors {
   email?: string;
@@ -158,6 +159,14 @@ export default function LoginPage() {
             )}
           </button>
         </form>
+
+        <div className="mt-4">
+          <TryDemoButton
+            label="Explore Interactive Live Demo"
+            variant="secondary"
+            className="w-full py-2.5 text-sm"
+          />
+        </div>
 
         <p className="text-center text-sm text-ink-muted mt-6">
           Don&apos;t have a Super User account?{" "}
